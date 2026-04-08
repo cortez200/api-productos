@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CRUD Productos PRO</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<div class="container">
+    <h1>📦 Gestión de Productos</h1>
+
+    <div class="card">
+        <h3 id="formTitulo">➕ Registrar Producto</h3>
+        <form id="form">
+            <div class="form-grid">
+                <div class="campo">
+                    <label>Nombre del Producto</label>
+                    <input type="text" id="nombre" placeholder="Ej: Laptop Gamer Pro" required>
+                </div>
+
+                <div class="campo">
+                    <label>Precio (S/)</label>
+                    <input type="number" id="precio" step="0.01" placeholder="Ej: 3500.00" required>
+                </div>
+
+                <div class="campo">
+                    <label>Stock Disponible</label>
+                    <input type="number" id="stock" placeholder="Ej: 10" required>
+                </div>
+
+                <div class="campo">
+                    <label>Categoría</label>
+                    <select id="categoria" required>
+                        <option value="">-- Selecciona --</option>
+                        <option value="Electrónica">Electrónica</option>
+                        <option value="Ropa">Ropa</option>
+                        <option value="Alimentos">Alimentos</option>
+                    </select>
+                </div>
+
+                <div class="campo full">
+                    <label>Descripción Detallada</label>
+                    <textarea id="descripcion" rows="3" placeholder="Ej: Pantalla 144Hz, Procesador i7, 16GB RAM..." required></textarea>
+                </div>
+            </div>
+
+            <div class="form-actions">
+                <button class="btn-save" type="submit" id="btnGuardar">Guardar Producto</button>
+                <button type="button" id="btnCancelar" style="display:none;" onclick="resetearFormulario()">Cancelar Edición</button>
+            </div>
+        </form>
+    </div>
+
+    <div class="card">
+        <h3>🔍 Buscar y Filtrar</h3>
+        <div class="filtros">
+            <input type="text" id="buscador" placeholder="🔍 Buscar por nombre del producto...">
+            <select id="filtroCategoria">
+                <option value="">Todas las categorías</option>
+                <option value="Electrónica">Electrónica</option>
+                <option value="Ropa">Ropa</option>
+                <option value="Alimentos">Alimentos</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>📋 Lista de Productos</h3>
+        <div style="overflow-x: auto;">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Nombre</th>
+                        <th>Descripción</th>
+                        <th>Precio</th>
+                        <th>Stock</th>
+                        <th>Categoría</th>
+                        <th>Acciones</th>
+                    </tr>
+                </thead>
+                <tbody id="tabla"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div id="modal" class="modal">
+    <div class="modal-box">
+        <div class="check">✔</div>
+        <h2 id="mensajeModal"></h2>
+        <button onclick="cerrarModal()">Aceptar</button>
+    </div>
+</div>
+
+<script>
+const API = '/productos';
+let editando = null;
+let productosGlobal = [];
+
+const formElement = document.getElementById('form');
+const btnGuardar = document.getElementById('btnGuardar');
+const btnCancelar = document.getElementById('btnCancelar');
+const formTitulo = document.getElementById('formTitulo');
+
+function mostrarModal(mensaje) {
+    document.getElementById('mensajeModal').innerText = mensaje;
+    document.getElementById('modal').style.display = 'flex';
+}
+
+function cerrarModal() {
+    document.getElementById('modal').style.display = 'none';
+}
+
+async function cargarProductos() {
+    try {
+        const res = await fetch(API);
+        productosGlobal = await res.json();
+        mostrarProductos(productosGlobal);
+    } catch (err) {
+        console.error("Error al cargar productos:", err);
+    }
+}
+
+function mostrarProductos(lista) {
+    const tabla = document.getElementById('tabla');
+    tabla.innerHTML = '';
+    lista.forEach(p => {
+        tabla.innerHTML += `
+            <tr>
+                <td><strong>${p.nombre}</strong></td>
+                <td>${p.descripcion.length > 40 ? p.descripcion.substring(0,40) + '...' : p.descripcion}</td>
+                <td>S/ ${p.precio}</td>
+                <td>${p.stock}</td>
+                <td><span class="tag">${p.categoria}</span></td>
+                <td>
+                    <button class="btn-edit" onclick="editar('${p._id}')">✏️</button>
+                    <button class="btn-delete" onclick="eliminar('${p._id}')">🗑️</button>
+                </td>
+            </tr>
+        `;
+    });
+}
+
+document.getElementById('buscador').addEventListener('input', filtrar);
+document.getElementById('filtroCategoria').addEventListener('change', filtrar);
+
+function filtrar() {
+    const texto = document.getElementById('buscador').value.toLowerCase();
+    const categoria = document.getElementById('filtroCategoria').value;
+    let resultado = productosGlobal.filter(p => p.nombre.toLowerCase().includes(texto));
+    if (categoria) resultado = resultado.filter(p => p.categoria === categoria);
+    mostrarProductos(resultado);
+}
+
+formElement.addEventListener('submit', async e => {
+    e.preventDefault();
+    const producto = {
+        nombre: document.getElementById('nombre').value,
+        descripcion: document.getElementById('descripcion').value,
+        precio: document.getElementById('precio').value,
+        stock: document.getElementById('stock').value,
+        categoria: document.getElementById('categoria').value
+    };
+
+    try {
+        if (editando) {
+            await fetch(API + '/' + editando, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(producto)
+            });
+            mostrarModal('Actualizado correctamente ✅');
+        } else {
+            await fetch(API, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(producto)
+            });
+            mostrarModal('Guardado correctamente ✅');
+        }
+        resetearFormulario();
+        cargarProductos();
+    } catch (err) {
+        alert("Error en el servidor");
+    }
+});
+
+async function editar(id) {
+    const p = productosGlobal.find(prod => prod._id === id);
+    if(!p) return;
+
+    document.getElementById('nombre').value = p.nombre;
+    document.getElementById('descripcion').value = p.descripcion;
+    document.getElementById('precio').value = p.precio;
+    document.getElementById('stock').value = p.stock;
+    document.getElementById('categoria').value = p.categoria;
+
+    editando = id;
+    formTitulo.innerText = "✏️ Editando Producto";
+    btnGuardar.innerText = "Actualizar Cambios";
+    btnCancelar.style.display = "inline-block";
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function resetearFormulario() {
+    editando = null;
+    formElement.reset();
+    formTitulo.innerText = "➕ Registrar Producto";
+    btnGuardar.innerText = "Guardar Producto";
+    btnCancelar.style.display = "none";
+}
+
+async function eliminar(id) {
+    if (confirm('¿Deseas eliminar este producto permanentemente?')) {
+        await fetch(API + '/' + id, { method: 'DELETE' });
+        mostrarModal('Eliminado correctamente 🗑️');
+        cargarProductos();
+    }
+}
+
+cargarProductos();
+</script>
+</body>
+</html>
